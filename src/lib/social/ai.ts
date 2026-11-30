@@ -9,7 +9,7 @@ import { brandProfileText } from "../brand-profile";
 import { toLocalInput, weeklySlots, zoned } from "./schedule";
 import { ensureResearch, researchText } from "./research";
 import { learnOwnStyle, styleText } from "./own-style";
-import { captionBody, findRepeats } from "./repeats";
+import { CAPTION_REPEAT, captionBody, findRepeats, similarity, words } from "./repeats";
 import { clipSeconds, reelClips } from "./veo";
 import { buildCaption, cardUrl, titleLine, type CaptionParts } from "./caption";
 import { PICTURE_FORMATS, PILLARS, WEEK_MIX, designOf, formatOf, pillarOf, type DesignData, type Slide } from "./formats";
@@ -38,6 +38,24 @@ const textModel = () => process.env.GEMINI_SOCIAL_MODEL || process.env.GEMINI_WR
 
 const BANNED =
   "delve, unlock, elevate, game-changer, dive in, navigate, landscape, in today's fast-paced world, look no further, we are excited to announce, are you looking for, whether you are, seamless, cutting-edge, leverage, robust, unleash, empower, supercharge, journey, testament";
+
+/** Caption shapes and closing styles, assigned per post so captions don't all read alike (Hamza, 2026-11-30). */
+const SHAPES = [
+  "LIST: intro on the problem, a list title, then 3-5 points",
+  "STORY: no list (points: []); the intro is a 2-3 sentence real-life moment the buyer knows (max 50 words), then the closing",
+  "QUESTION: the title asks the buyer's real question and names the topic; the intro answers it straight in 1-2 sentences; then 2-3 points",
+  "MYTH: the intro starts with a common belief and why it is wrong (\"Myth: ... Truth: ...\"); then 2-3 points on what we do instead",
+  "BEFORE AND AFTER: the intro paints the before in one sentence and the after in one; list title on what changes; 3 points",
+  "THREE STEPS: numbered points (emoji 1️⃣ 2️⃣ 3️⃣) on what the business does for the buyer, in order (never DIY steps); short intro",
+];
+const CLOSINGS = [
+  "an invitation that uses the main call to action in fresh words",
+  "a short question to the reader, then a nudge to contact the business",
+  "the one result the buyer gets, stated plainly",
+  "a time-based nudge tied to this post's topic or season (no fake urgency)",
+  "what the buyer no longer has to worry about",
+  "a confident one-liner in the brand's voice",
+];
 
 type ProjectWithClient = SocialProject & { client: Client };
 
@@ -312,6 +330,7 @@ RULES
 - An idea is one specific, concrete post, not a topic. Bad: "Benefits of SEO". Good: "Your Google Business Profile category is probably wrong, and it is costing you map calls".
 - Think like the buyer scrolling a feed: a fear, a surprise, a mistake they might be making, a decision they are stuck on, a moment in their week or season.
 - Use the competitor research indirectly: aim at the pains and buyers that win attention, borrow the shape of what works, and lean into the gaps they leave. Never copy a competitor's idea or wording, and never mention or hint at a competitor.
+- The only brand in an idea is ${p.client.name}. Never name another company's brand, product or supplier (paint, material, tool or equipment brands, other agencies, shops or apps), even if the service card or website names one: say what it is instead ("premium washable paint", not the maker's name). Name only the platforms the service itself is about (e.g. Google, Amazon, Instagram for a marketing agency).
 - Spread the slots evenly across the services, and vary the angles (event slots use "moment").
 - No invented numbers, prices, discounts, awards, client names or guarantees.
 - Every idea pairs a buyer problem with what ${p.client.name} does to solve it. We sell the service, we don't teach DIY: no how-to tips the buyer would do themselves.
@@ -469,7 +488,7 @@ async function serviceLinks(p: SocialProject & { client: Client; serviceCards: {
 }
 
 /** Write hooks, captions, headline and image design for up to ~4 posts of one project in one AI call. */
-export async function writePosts(posts: SocialPost[]) {
+export async function writePosts(posts: SocialPost[], retry = false) {
   if (!posts.length) return;
   const { p, cards, brand, brain } = await projectContext(posts[0].projectId);
   const link = p.client.ctaLink || p.client.siteUrl;
@@ -489,15 +508,16 @@ VOICE
 - Spelling of the client's country.
 - Write the brand name exactly as "${p.client.name}". Never add a country or city tag or slogan to it or to the copy ("AE", "UAE", "Dubai's #1...", "${p.client.name} AE"), even if the website or brand profile does.
 - Competitor research is for learning patterns only: never copy their lines, never mention or hint at a competitor.
+- The only brand in the copy is ${p.client.name}. Never name another company's brand, product or supplier (paint, material, tool or equipment brands, other agencies, shops or apps), even if the service card or website names one: say what it is instead ("premium washable paint", not the maker's name). Name only the platforms the service itself is about (e.g. Google, Amazon, Instagram for a marketing agency).
 
 TITLES (hooks): write 3 different caption titles: 4-10 words each, a headline that states the post's main message in plain words and names the topic (e.g. "Retargeting is no longer basic audience chasing", "Your Google Business Profile is losing you calls"). Bold, specific to this idea, never generic, never a question that hides the topic. hooks[0] is the one used.
 
-CAPTION: one caption in Hamza's layout, used on every platform (we put it together, so return the parts in "caption"):
+CAPTION: one caption used on every platform (we put it together, so return the parts in "caption"). Each post is given a CAPTION SHAPE and a CLOSING STYLE below; follow them, so the account's captions don't all read alike:
 - emoji: one emoji that fits the topic, shown before the title.
-- intro: 1-2 short sentences (max 35 words) on the problem the buyer has, in plain words.
+- intro: 1-2 short sentences (max 35 words) on the problem the buyer has, in plain words (the post's caption shape can change this).
 - listTitle: 2-6 words that lead into what ${p.client.name} does (e.g. "How ${p.client.name} fixes it", "What ${p.client.name} handles for you"). Word it for this post's topic; don't reuse the same list title across posts.
-- points: 3-5 items, each {"emoji": one emoji that matches that item, "text": 2-9 words}: what ${p.client.name} does to solve it or what the buyer gets, from the service card. Concrete, one idea each, never a DIY tip.
-- closing: one sentence on how ${p.client.name} helps with exactly this, naming ${p.client.name} (e.g. "${p.client.name} helps brands adapt to the future of Amazon advertising."). Vary how it is built from post to post; don't open every closing with "${p.client.name} helps".
+- points: 3-5 items, each {"emoji": one emoji that matches that item, "text": 2-9 words}: what ${p.client.name} does to solve it or what the buyer gets, from the service card. Concrete, one idea each, never a DIY tip. Use points earlier posts did not use; if the service card has few facts, pick the ones least used, said in new words.
+- closing: one sentence that names ${p.client.name} and ends the caption, built the way the post's CLOSING STYLE says. Never reuse the wording or opening words of an earlier closing; don't open closings with "${p.client.name} helps".
 - hashtags: 12-15 real hashtags that people actually search and follow on Instagram, Facebook and LinkedIn, so the post gets found. Mix them: 4-5 big, popular tags for the field (e.g. #DigitalMarketing, #GoogleAds, #AmazonSeller, #Ecommerce, #SmallBusiness), 4-5 mid-size tags for this exact topic or service (e.g. #PPCTips, #LocalSEO, #AmazonFBA), 2-3 local tags people in ${countryOf(p.client, p.timezone)} actually use (country or city tags of the audience, never of another country), then #${p.client.name.replace(/[^\p{L}\p{N}]+/gu, "")}. Put the most relevant first (LinkedIn uses only the first 5). Only well-known, existing hashtags of 1-3 words; never invent long or made-up tags, never stuff the keyword into tags nobody searches, no generic filler (#love, #instagood, #success).
 The service page link and the line breaks are added for you, so do not put links, "link in bio" or hashtags in the other parts. A carousel's intro can end by telling people to swipe; a reel's should be short.
 
@@ -564,7 +584,8 @@ ${posts
     const fixed = x.imageVersion > 0;
     const kind = x.kind === "video" ? "reel" : x.kind === "carousel" ? "carousel" : "image";
     const pillar = pillarOf(x.pillar);
-    return `- id ${x.id}: ${kind.toUpperCase()}, service "${x.service}", angle "${angleOf(x.angle).label}" (${angleOf(x.angle).hint})${pillar ? `, pillar "${pillar.label}" (${pillar.hint})` : ""}. Idea: ${x.idea}
+    const n = [...x.id].reduce((a, ch) => a + ch.charCodeAt(0), 0) + posts.indexOf(x);
+    return `- id ${x.id}: ${kind.toUpperCase()}, caption shape: ${SHAPES[n % SHAPES.length]}; closing style: ${CLOSINGS[(n * 7 + 3) % CLOSINGS.length]}; service "${x.service}", angle "${angleOf(x.angle).label}" (${angleOf(x.angle).hint})${pillar ? `, pillar "${pillar.label}" (${pillar.hint})` : ""}. Idea: ${x.idea}
   ${fixed ? `Format: ${fmt} (Hamza's choice, keep it)` : `Suggested format: ${fmt === "photo" && !library.length ? "type" : fmt}`}${x.textNote ? `\n  Hamza's note for this rewrite (most important): ${x.textNote}` : ""}${x.captionInstagram || x.captionFacebook || x.captionLinkedin ? `\n  Previous version (do better, don't copy): ${(x.captionLinkedin || x.captionInstagram || x.captionFacebook).slice(0, 500)}` : ""}`;
   })
   .join("\n")}
@@ -574,6 +595,11 @@ Return JSON: {"posts":[{"id":"...","hooks":["","",""],"caption":{"emoji":"","int
   const out = r.posts ?? [];
   const urls = await serviceLinks(p, posts.map((x) => x.service));
   const clean = (s: unknown, max: number) => String(s ?? "").replace(/—/g, ",").trim().slice(0, max);
+  // Checked after writing: a caption that still reads like an earlier one is written again once (Hamza 2026-11-30).
+  const seen = said.map((x) => captionBody(x.captionFacebook || x.captionInstagram || x.captionLinkedin));
+  const opening = (t: string) => t.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N} ]+/gu, "").split(/\s+/).filter(Boolean).slice(0, 3).join(" ");
+  const closings = new Set(seen.map((c) => opening(c.split(/\n\s*\n/).filter(Boolean).pop() ?? "")).filter(Boolean));
+  const redo: { post: SocialPost; like: string }[] = [];
   for (const x of posts) {
     const w = out.find((o) => o.id === x.id) ?? (out.length === posts.length ? out[posts.indexOf(x)] : undefined);
     if (!w) throw new Error("The AI skipped this post, it will be retried");
@@ -602,6 +628,15 @@ Return JSON: {"posts":[{"id":"...","hooks":["","",""],"caption":{"emoji":"","int
     const titles = (w.hooks ?? []).map((h) => clean(h, 120)).filter(Boolean).slice(0, 3);
     const parts: CaptionParts = { ...w.caption, title: titles[0] || x.headlineMain || x.idea };
     const caption = (tags: number) => buildCaption(parts, { url: urls[x.service] || p.client.siteUrl, tags });
+    const body = captionBody(caption(0));
+    const close = opening(clean(w.caption?.closing, 400));
+    const like = seen.find((c) => similarity(words(body), words(c)) >= CAPTION_REPEAT) ?? (close && closings.has(close) ? `a caption whose closing also starts "${close}..."` : undefined);
+    if (like && !retry) {
+      redo.push({ post: x, like });
+      continue;
+    }
+    seen.push(body);
+    if (close) closings.add(close);
     await db.socialPost.update({
       where: { id: x.id },
       data: {
@@ -625,6 +660,11 @@ Return JSON: {"posts":[{"id":"...","hooks":["","",""],"caption":{"emoji":"","int
       },
     });
     if (media && media.id !== x.mediaId) await db.socialMedia.update({ where: { id: media.id }, data: { usedCount: { increment: 1 } } });
+  }
+  if (redo.length) {
+    console.log("social.caption_redo", redo.length);
+    const note = (r: (typeof redo)[number]) => `${r.post.textNote ? `${r.post.textNote}. ` : ""}Your first try read too much like this earlier post, so write it again with a different opening, points, closing and wording: ${r.like.normalize("NFKC").replace(/\s*\n+\s*/g, " / ").slice(0, 300)}`;
+    await writePosts(redo.map((r) => ({ ...r.post, textNote: note(r) })), true);
   }
 }
 
