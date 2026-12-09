@@ -1,0 +1,54 @@
+{
+  "name": "Rankflow - Error alert",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "0b1e6c7e-1f3a-4f7e-9d61-6b1c2c9a0001",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://rankflow.digitaloasisus.com/api/n8n/alert",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ workflow: $json.workflow.name, node: $json.execution.lastNodeExecuted, message: [$json.execution.error?.message, $json.execution.error?.description].filter(Boolean).join(' | ') || 'Unknown error', execution_url: $json.execution.url }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "0b1e6c7e-1f3a-4f7e-9d61-6b1c2c9a0002",
+      "name": "Tell Rankflow",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Tell Rankflow",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

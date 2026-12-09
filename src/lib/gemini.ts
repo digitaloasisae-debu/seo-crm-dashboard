@@ -1,4 +1,6 @@
 /** Minimal Gemini client (Google AI Studio API key), JSON output. */
+import { clearGeminiAlert, isCreditError, raiseGeminiAlert } from "./service-alerts";
+
 export function geminiConfigured() {
   return Boolean(process.env.GEMINI_API_KEY);
 }
@@ -20,9 +22,13 @@ export async function geminiJson<T>(prompt: string, opts: { system?: string; tim
   const j = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg = j?.error?.message || `HTTP ${res.status}`;
-    if (res.status === 402 || /prepayment|credits/i.test(msg)) throw new Error("Gemini has no credit left. Top up in Google AI Studio (ai.studio/projects).");
+    if (isCreditError(res.status, msg) || /prepayment|credits/i.test(msg)) {
+      await raiseGeminiAlert("Rankflow AI", msg);
+      throw new Error("Gemini has no credit left. Top up in Google AI Studio (ai.studio/projects).");
+    }
     throw new Error(`Gemini: ${msg}`);
   }
+  await clearGeminiAlert();
   if (j?.candidates?.[0]?.finishReason === "MAX_TOKENS") throw new Error("Gemini ran out of room before finishing. Try again, or ask for a shorter change.");
   const text: string = j?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
   try {
@@ -66,9 +72,13 @@ export async function geminiGrounded<T>(prompt: string, opts: { system?: string;
   const j = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg = j?.error?.message || `HTTP ${res.status}`;
-    if (res.status === 402 || /prepayment|credits/i.test(msg)) throw new Error("Gemini has no credit left. Top up in Google AI Studio (ai.studio/projects).");
+    if (isCreditError(res.status, msg) || /prepayment|credits/i.test(msg)) {
+      await raiseGeminiAlert("Rankflow AI", msg);
+      throw new Error("Gemini has no credit left. Top up in Google AI Studio (ai.studio/projects).");
+    }
     throw new Error(`Gemini: ${msg}`);
   }
+  await clearGeminiAlert();
   const cand = j?.candidates?.[0];
   const text: string = cand?.content?.parts?.map((p: { text?: string }) => p.text ?? "").join("") ?? "";
   const json = text.match(/```(?:json)?\s*([\s\S]*?)```/)?.[1] ?? text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
