@@ -16,7 +16,7 @@ export default async function GooglePage({ searchParams }: { searchParams: Promi
   const configured = googleConfigured();
   const [connections, clients] = await Promise.all([
     db.googleConnection.findMany({ orderBy: { createdAt: "asc" } }),
-    db.client.findMany({ orderBy: { name: "asc" }, select: { id: true, name: true, siteUrl: true, gscProperty: true, gscConnectionId: true, gscSyncedAt: true, gscError: true, ga4PropertyId: true, ga4PropertyName: true, ga4ConnectionId: true, ga4SyncedAt: true, ga4Error: true } }),
+    db.client.findMany({ where: { status: { not: "ARCHIVED" } }, orderBy: { name: "asc" }, select: { id: true, name: true, siteUrl: true, gscProperty: true, gscConnectionId: true, gscSyncedAt: true, gscError: true, ga4PropertyId: true, ga4PropertyName: true, ga4ConnectionId: true, ga4SyncedAt: true, ga4Error: true } }),
   ]);
   const [{ sites, errors }, ga] = connections.length ? await Promise.all([listSites(), listGa4Properties()]) : [{ sites: [], errors: [] }, { properties: [], errors: [] }];
   const gaLinked = clients.filter((c) => c.ga4PropertyId).length;

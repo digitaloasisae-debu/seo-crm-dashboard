@@ -169,7 +169,7 @@ export async function generateMonthAction(formData: FormData) {
   const month = String(formData.get("month") ?? "");
   if (!/^\d{4}-\d{2}$/.test(month)) redirect("/social?err=Pick+a+month");
   const ids = formData.getAll("project").map(String);
-  const projects = await db.socialProject.findMany({ omit: { styleRefs: true }, where: { active: true, ...(ids.length ? { id: { in: ids } } : {}) }, include: { client: { select: { name: true } } } });
+  const projects = await db.socialProject.findMany({ omit: { styleRefs: true }, where: { active: true, client: { status: { not: "ARCHIVED" } }, ...(ids.length ? { id: { in: ids } } : {}) }, include: { client: { select: { name: true } } } });
   if (!projects.length) redirect("/social?err=No+active+projects");
   const results = await Promise.all(projects.map((p) => planMonth(p.id, month).then((n) => ({ ok: true as const, n })).catch((e) => ({ ok: false as const, err: `${p.client.name}: ${msg(e)}` }))));
   const made = results.reduce((a, r) => a + (r.ok ? r.n : 0), 0);

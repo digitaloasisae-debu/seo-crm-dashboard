@@ -4,7 +4,8 @@ import { requireUser } from "@/lib/session";
 import { ClientForm } from "@/components/client-form";
 import { Badge, Field, StatusBadge } from "@/components/ui";
 import { fmtDate } from "@/lib/utils";
-import { removeAssignmentAction, saveWordpressCredentialAction, setAssignmentAction, testWordpressAction, updateClientAction } from "../../../../actions";
+import { archiveClientAction, removeAssignmentAction, restoreClientAction, saveWordpressCredentialAction, setAssignmentAction, testWordpressAction, updateClientAction } from "../../../../actions";
+import { ConfirmButton } from "@/components/confirm-button";
 import { SubmitButton } from "@/components/submit-button";
 
 export default async function ClientSettings({ params }: { params: Promise<{ id: string }> }) {
@@ -89,9 +90,31 @@ export default async function ClientSettings({ params }: { params: Promise<{ id:
       )}
 
       {editable ? (
-        <ClientForm client={client} action={updateClientAction.bind(null, id)} submitLabel="Save profile" showStatus={isSuper} />
+        <ClientForm client={client} action={updateClientAction.bind(null, id)} submitLabel="Save profile" showStatus={isAdmin} />
       ) : (
         <p className="text-sm text-slate-500">You have view-only access to this client.</p>
+      )}
+
+      {isAdmin && (
+        <section id="offboard" className="card space-y-3 border-red-100">
+          <h2 className="font-semibold">{client.status === "ARCHIVED" ? "Archived client" : "Offboard this client"}</h2>
+          {client.status === "ARCHIVED" ? (
+            <>
+              <p className="text-sm text-slate-600">
+                Archived{client.archivedAt ? ` on ${fmtDate(client.archivedAt)}` : ""}{client.archiveReason ? `: ${client.archiveReason}` : ""}. All history is kept. Restoring puts the client back in every list and restarts its automation (n8n, Tally, audits, rankings, Google profile and social posts).
+              </p>
+              <form action={restoreClientAction.bind(null, id)}><SubmitButton className="btn-primary">Restore client</SubmitButton></form>
+            </>
+          ) : (
+            <form action={archiveClientAction.bind(null, id)} className="space-y-3">
+              <p className="text-sm text-slate-600">
+                Archiving hides the client from the client lists, Today and the team, and stops n8n, Tally topic runs, scheduled audits and reports, rank checks, Google profile drafts and social posting. Nothing is deleted: articles, rankings, audits, reports and the activity log stay here, and you can restore the client at any time.
+              </p>
+              <Field label="Reason (optional)"><input className="input" name="reason" placeholder="e.g. Contract ended Dec 2026" maxLength={500} /></Field>
+              <ConfirmButton className="btn-secondary !text-red-700" message={`Archive ${client.name}? All automation for this client stops. History is kept and you can restore it later.`}>Archive client</ConfirmButton>
+            </form>
+          )}
+        </section>
       )}
     </div>
   );
