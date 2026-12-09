@@ -7,7 +7,7 @@ import { Logo } from "@/components/logo";
 import { Celebrate } from "@/components/celebrate";
 import { CommandMenu, SearchButton, ThemeToggle, Toaster } from "@/components/shell";
 import { db } from "@/lib/db";
-import { clientScope } from "@/lib/access";
+import { liveClientScope as clientScope } from "@/lib/access";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();

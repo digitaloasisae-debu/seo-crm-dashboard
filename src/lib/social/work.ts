@@ -22,6 +22,9 @@ async function releaseStale() {
 }
 
 /** Claim posts in `from` stage by moving them to `to`. Returns the ones this worker got. */
+/** Archived (offboarded) clients get no new captions or images. */
+const LIVE = { project: { client: { status: { not: "ARCHIVED" as const } } } };
+
 async function claim(ids: string[], from: string, to: string) {
   const got: string[] = [];
   for (const id of ids) {
@@ -40,7 +43,7 @@ async function fail(posts: SocialPost[], back: string, e: unknown) {
 
 /** Captions for up to 4 posts of one project. */
 async function writeStep(only?: string[]) {
-  const next = await db.socialPost.findFirst({ where: { stage: "idea", ...(only ? { id: { in: only } } : {}) }, orderBy: { scheduledAt: "asc" }, select: { projectId: true } });
+  const next = await db.socialPost.findFirst({ where: { stage: "idea", ...LIVE, ...(only ? { id: { in: only } } : {}) }, orderBy: { scheduledAt: "asc" }, select: { projectId: true } });
   if (!next) return 0;
   const ids = (await db.socialPost.findMany({ where: { stage: "idea", projectId: next.projectId, ...(only ? { id: { in: only } } : {}) }, orderBy: { scheduledAt: "asc" }, take: 4, select: { id: true } })).map((x) => x.id);
   const posts = await claim(ids, "idea", "writing");
@@ -116,7 +119,7 @@ export async function drawOne(postId: string) {
 }
 
 async function drawStep(only?: string[], parallel = 2) {
-  const ids = (await db.socialPost.findMany({ where: { stage: "written", ...(only ? { id: { in: only } } : {}) }, orderBy: { scheduledAt: "asc" }, take: parallel, select: { id: true } })).map((x) => x.id);
+  const ids = (await db.socialPost.findMany({ where: { stage: "written", ...LIVE, ...(only ? { id: { in: only } } : {}) }, orderBy: { scheduledAt: "asc" }, take: parallel, select: { id: true } })).map((x) => x.id);
   const done = await Promise.all(ids.map((id) => drawOne(id)));
   return done.filter(Boolean).length;
 }

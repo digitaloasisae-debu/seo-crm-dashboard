@@ -21,6 +21,11 @@ export function clientScope(user: SessionUser, need: Need = "view"): Prisma.Clie
   return { socialOnly: false, assignments: { some: { ...activeAssignmentWhere(user.id), access: { in: levels } } } };
 }
 
+/** clientScope minus archived (offboarded) clients: for lists, counts and queues. The client pages still open. */
+export function liveClientScope(user: SessionUser, need: Need = "view"): Prisma.ClientWhereInput {
+  return { ...clientScope(user, need), status: { not: "ARCHIVED" } };
+}
+
 export async function accessLevel(user: SessionUser, clientId: string): Promise<AccessLevel | "SUPER" | null> {
   if (user.role === "SUPER_ADMIN") return "SUPER";
   const a = await db.clientAssignment.findFirst({ where: { clientId, ...activeAssignmentWhere(user.id) } });

@@ -5,11 +5,13 @@ import { requireUser } from "@/lib/session";
 import { Empty, PageHeader, StatusBadge } from "@/components/ui";
 import { DataTable } from "@/components/data-table";
 
-export default async function ClientsPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+export default async function ClientsPage({ searchParams }: { searchParams: Promise<{ q?: string; archived?: string }> }) {
   const user = await requireUser();
-  const { q } = await searchParams;
+  const { q, archived } = await searchParams;
+  const showArchived = archived === "1";
+  const archivedCount = await db.client.count({ where: { ...clientScope(user), status: "ARCHIVED" } });
   const clients = await db.client.findMany({
-    where: { ...clientScope(user), ...(q ? { name: { contains: q, mode: "insensitive" } } : {}) },
+    where: { ...clientScope(user), status: showArchived ? "ARCHIVED" : { not: "ARCHIVED" }, ...(q ? { name: { contains: q, mode: "insensitive" } } : {}) },
     orderBy: { name: "asc" },
     include: {
       assignments: { where: { access: "OWNER" }, include: { user: { select: { name: true } } } },
@@ -26,12 +28,17 @@ export default async function ClientsPage({ searchParams }: { searchParams: Prom
   return (
     <>
       <PageHeader
-        title="Clients"
-        subtitle={`${clients.length} ${user.role === "SUPER_ADMIN" ? "in total" : "you can see"}`}
-        actions={user.role !== "MEMBER" && <Link className="btn-primary" href="/clients/new">Add client</Link>}
+        title={showArchived ? "Archived clients" : "Clients"}
+        subtitle={showArchived ? `${clients.length} offboarded. History is kept; open one to restore it.` : `${clients.length} ${user.role === "SUPER_ADMIN" ? "in total" : "you can see"}`}
+        actions={
+          <div className="flex items-center gap-2">
+            {showArchived ? <Link className="btn-secondary" href="/clients">Back to clients</Link> : archivedCount > 0 && <Link className="btn-secondary" href="/clients?archived=1">Archived ({archivedCount})</Link>}
+            {user.role !== "MEMBER" && !showArchived && <Link className="btn-primary" href="/clients/new">Add client</Link>}
+          </div>
+        }
       />
       {clients.length === 0 ? (
-        <Empty>No clients yet. They appear here when the onboarding Tally form is submitted.</Empty>
+        <Empty>{showArchived ? "No archived clients." : "No clients yet. They appear here when the onboarding Tally form is submitted."}</Empty>
       ) : (
         <DataTable
           id="clients"

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { DataTable, type Row } from "@/components/data-table";
 import { db } from "@/lib/db";
-import { clientScope } from "@/lib/access";
+import { liveClientScope } from "@/lib/access";
 import { requireUser } from "@/lib/session";
 import { Empty, PageHeader, Stat } from "@/components/ui";
 import { fmtDate } from "@/lib/utils";
@@ -15,7 +15,7 @@ const STATE: Record<string, string> = { OPEN: "Needs a plan", DRAFTED: "Plan rea
 export default async function LosingTraffic() {
   const user = await requireUser();
   const rows = await db.contentRefresh.findMany({
-    where: { client: clientScope(user), status: { not: "DISMISSED" } },
+    where: { client: liveClientScope(user), status: { not: "DISMISSED" } },
     include: { client: { select: { id: true, name: true } } },
     orderBy: [{ status: "asc" }, { clicksBefore: "desc" }],
   });

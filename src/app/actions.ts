@@ -99,13 +99,34 @@ export async function updateClientAction(clientId: string, fd: FormData) {
   const before = await db.client.findUniqueOrThrow({ where: { id: clientId } });
   const data = clientFields(fd);
   const status = str(fd, "status");
+  const setStatus = user.role !== "MEMBER" && ["ACTIVE", "PAUSED", "ARCHIVED"].includes(status) && status !== before.status;
   const after = await db.client.update({
     where: { id: clientId },
-    data: { ...data, ...(user.role === "SUPER_ADMIN" && ["ACTIVE", "PAUSED", "ARCHIVED"].includes(status) ? { status: status as "ACTIVE" } : {}) },
+    data: {
+      ...data,
+      ...(setStatus ? { status: status as "ACTIVE", ...(status === "ARCHIVED" ? { archivedAt: new Date() } : { archivedAt: null, archiveReason: null }) } : {}),
+    },
   });
   await logActivity({ actorId: user.id, clientId, action: "client.update", entity: "client", entityId: clientId, before, after });
   await ensureSlots(clientId);
   revalidatePath(`/clients/${clientId}`, "layout");
+}
+
+/** Offboard: Admins and the Super Admin. Keeps every article, ranking, audit and log; stops lists and automation. */
+export async function archiveClientAction(clientId: string, fd: FormData) {
+  const user = await requireAdmin();
+  const before = await db.client.findUniqueOrThrow({ where: { id: clientId } });
+  const after = await db.client.update({ where: { id: clientId }, data: { status: "ARCHIVED", archivedAt: new Date(), archiveReason: str(fd, "reason").slice(0, 500) || null } });
+  await logActivity({ actorId: user.id, clientId, action: "client.archive", entity: "client", entityId: clientId, before: { status: before.status }, after: { status: after.status, reason: after.archiveReason } });
+  revalidatePath("/", "layout");
+  redirect("/clients?archived=1");
+}
+
+export async function restoreClientAction(clientId: string) {
+  const user = await requireAdmin();
+  await db.client.update({ where: { id: clientId }, data: { status: "ACTIVE", archivedAt: null, archiveReason: null } });
+  await logActivity({ actorId: user.id, clientId, action: "client.restore", entity: "client", entityId: clientId, after: { status: "ACTIVE" } });
+  revalidatePath("/", "layout");
 }
 
 export async function saveWordpressCredentialAction(clientId: string, fd: FormData) {

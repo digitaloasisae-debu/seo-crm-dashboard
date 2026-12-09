@@ -7,6 +7,7 @@ import { ClientTabs, type GroupedNav } from "@/components/nav";
 import { CountUp } from "@/components/fun";
 import { ClientLogo } from "@/components/client-logo";
 import { Icon } from "@/components/icons";
+import { fmtDate } from "@/lib/utils";
 
 export default async function ClientLayout({ children, params }: { children: React.ReactNode; params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -97,6 +98,14 @@ export default async function ClientLayout({ children, params }: { children: Rea
           </div>
         </div>
       </section>
+      {client.status === "ARCHIVED" && (
+        <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600 print:hidden">
+          <span>
+            <b className="text-slate-800">Archived</b>{client.archivedAt ? ` on ${fmtDate(client.archivedAt)}` : ""}{client.archiveReason ? ` · ${client.archiveReason}` : ""}. History is kept, automation is off.
+          </span>
+          {user.role !== "MEMBER" && <Link href={`${c}/settings#offboard`} className="font-medium text-indigo-700 hover:underline">Restore</Link>}
+        </div>
+      )}
       <ClientTabs groups={groups} />
       {children}
     </>

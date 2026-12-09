@@ -17,7 +17,7 @@ export async function POST(req: NextRequest) {
   // Posts stuck in "publishing" for an hour never got their result back: show them as failed.
   await db.socialPost.updateMany({ where: { status: "PUBLISHING", updatedAt: { lt: new Date(Date.now() - 3600_000) } }, data: { status: "FAILED" } });
   const due = await db.socialPost.findMany({
-    where: { status: "APPROVED", stage: "ready", scheduledAt: { lte: new Date() }, project: { active: true } },
+    where: { status: "APPROVED", stage: "ready", scheduledAt: { lte: new Date() }, project: { active: true, client: { status: { not: "ARCHIVED" } } } },
     select: { id: true, imageVersion: true, kind: true, captionFacebook: true, captionInstagram: true, captionLinkedin: true, firstComment: true, altText: true, results: true, project: { select: { platforms: true, fbPageId: true, igUserId: true, linkedinOrgId: true, client: { select: { name: true } } } } },
     orderBy: { scheduledAt: "asc" },
     take: 10,

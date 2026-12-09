@@ -172,6 +172,11 @@ async function processKeywords(payload: TallyPayload): Promise<string> {
 
   // After the webhook has answered: check volume/difficulty, then start topic generation (WF1) as before the dashboard,
   // so WF1 already sees the numbers.
+  // Archived (offboarded) clients keep the keywords but don't start topic generation.
+  if (client.status === "ARCHIVED") {
+    await logActivity({ actorTag: "tally", clientId: client.id, action: "n8n.trigger_wf1_skipped", entity: "client", entityId: client.id, after: { reason: "client archived" } });
+    return client.id;
+  }
   background(async () => {
     if (process.env.N8N_WF1_WEBHOOK_URL) {
       try {

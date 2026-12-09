@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { clientScope } from "@/lib/access";
+import { liveClientScope as clientScope } from "@/lib/access";
 import { requireUser } from "@/lib/session";
 import { weeklyWins } from "@/lib/stats";
 import { Greeting } from "@/components/fun";
