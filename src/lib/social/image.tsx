@@ -1,3 +1,4 @@
+import { raiseGeminiAlert } from "@/lib/service-alerts";
 /**
  * Social images. Five formats, all 1080x1350 JPEG (Instagram, Facebook and LinkedIn):
  *   photo  - a REAL photo from the project's library (or, only when asked, an AI photo) with the
@@ -134,7 +135,7 @@ async function generateImage(prompt: string): Promise<Buffer> {
     }
     if (!res.ok) {
       const msg = j?.error?.message || `HTTP ${res.status}`;
-      if (res.status === 402 || /prepayment|credits/i.test(msg)) throw new Error("Gemini has no credit left. Top up in Google AI Studio.");
+      if (res.status === 402 || /prepayment|credits/i.test(msg)) throw await raiseGeminiAlert("Social Studio", msg).then(() => new Error("Gemini has no credit left. Top up in Google AI Studio."));
       throw new Error(`Image model: ${msg}`);
     }
     let b64: string | undefined;

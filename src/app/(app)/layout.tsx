@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { requireUser } from "@/lib/session";
-import { logoutAction } from "../actions";
+import { checkGeminiAction, logoutAction } from "../actions";
+import { GEMINI_TOPUP_URL, geminiAlert } from "@/lib/service-alerts";
+import { SubmitButton } from "@/components/submit-button";
+import { fmtDate } from "@/lib/utils";
 import { SideNav, type NavItem } from "@/components/nav";
 import { Icon } from "@/components/icons";
 import { Logo } from "@/components/logo";
@@ -33,7 +36,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       : []),
   ];
   const scope = { client: clientScope(user, "edit") };
-  const [clients, waiting] = await Promise.all([
+  const [clients, waiting, aiAlert] = await Promise.all([
     db.client.findMany({ where: clientScope(user), select: { id: true, name: true, siteUrl: true }, orderBy: { name: "asc" } }),
     Promise.all([
       db.keyword.count({ where: { ...scope, status: "PENDING" } }),
@@ -42,6 +45,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       db.gbpReview.count({ where: { ...scope, status: "DRAFTED" } }),
       db.gbpPost.count({ where: { ...scope, status: "DRAFTED" } }),
     ]).then((n) => n.reduce((a, b) => a + b, 0)),
+    geminiAlert(),
   ]);
   nav[0].badge = waiting;
   const initials = user.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
@@ -85,6 +89,23 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           </div>
         </div>
         <div className="px-4 pt-3 md:hidden print:hidden"><SearchButton /></div>
+        {aiAlert && (
+          <div role="alert" className="mx-4 mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 md:mx-8 print:hidden">
+            <Icon name="alert" className="h-5 w-5 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <b>Gemini credit has run out.</b> Blogs, topics, rewrites and social posts can&apos;t be generated until it&apos;s topped up.
+              <span className="block text-xs text-red-700/80">First seen {fmtDate(new Date(aiAlert.since))} · last seen {new Date(aiAlert.lastAt).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} · from {aiAlert.source}</span>
+            </div>
+            {user.role !== "MEMBER" ? (
+              <div className="flex items-center gap-2">
+                <a href={GEMINI_TOPUP_URL} target="_blank" rel="noreferrer" className="btn-primary">Top up in Google AI Studio</a>
+                <form action={checkGeminiAction}><SubmitButton className="btn-secondary">I&apos;ve topped up, check again</SubmitButton></form>
+              </div>
+            ) : (
+              <span className="text-xs">Ask an admin to top up.</span>
+            )}
+          </div>
+        )}
         <main className="page-enter mx-auto w-full max-w-6xl p-4 md:px-8 md:pt-6 md:pb-12">{children}</main>
       </div>
     </div>

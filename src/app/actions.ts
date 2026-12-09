@@ -28,6 +28,16 @@ import { slugify, splitList, stripTrailingSlash } from "@/lib/utils";
 const str = (fd: FormData, k: string) => String(fd.get(k) ?? "").trim();
 const ids = (fd: FormData) => fd.getAll("ids").map(String).filter(Boolean);
 
+// ---------- Service alerts ----------
+
+/** "I've topped up, check again" on the Gemini banner: one tiny Gemini call; clears the banner if it works. */
+export async function checkGeminiAction() {
+  await requireAdmin();
+  const { checkGeminiCredit } = await import("@/lib/service-alerts");
+  await checkGeminiCredit();
+  revalidatePath("/", "layout");
+}
+
 // ---------- Auth ----------
 
 export async function loginAction(_prev: string | null, fd: FormData): Promise<string | null> {

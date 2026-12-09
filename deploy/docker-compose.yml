@@ -33,7 +33,8 @@ services:
         printf '%s\n' \
           "0 5 * * * $$call/gsc" \
           "0 6 * * * $$call/audits" \
-          "0 7 * * * $$call/growth" > /etc/crontabs/root
+          "0 7 * * * $$call/growth" \
+          "17 * * * * $$call/health" > /etc/crontabs/root
         exec crond -f -l 6
 
 networks:

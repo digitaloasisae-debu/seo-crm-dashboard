@@ -1,3 +1,4 @@
+import { raiseGeminiAlert } from "@/lib/service-alerts";
 // "Copy my page's style" (Hamza, 2026-11-24): study the account's own 10-15 best posts and make every
 // new image in the same design (layout, fonts, colours, photo style). Only the topic and title change.
 import sharp from "sharp";
@@ -81,7 +82,7 @@ async function geminiParts(model: string, parts: Part[], config: Record<string, 
   const j = await res.json().catch(() => ({}));
   if (!res.ok) {
     const msg = j?.error?.message || `HTTP ${res.status}`;
-    if (res.status === 402 || /prepayment|credits/i.test(msg)) throw new Error("Gemini has no credit left. Top up in Google AI Studio.");
+    if (res.status === 402 || /prepayment|credits/i.test(msg)) throw await raiseGeminiAlert("Social Studio", msg).then(() => new Error("Gemini has no credit left. Top up in Google AI Studio."));
     throw Object.assign(new Error(`${model}: ${msg}`), { status: res.status });
   }
   return (j?.candidates?.[0]?.content?.parts ?? []) as { text?: string; inlineData?: { data: string }; inline_data?: { data: string } }[];
